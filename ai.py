@@ -4,12 +4,15 @@
 
 import os
 
+from prompt_toolkit import prompt as pt_prompt
+from prompt_toolkit.history import FileHistory
+
 import config
 from compressor import compress_history, should_compress
 from detector import detect_context_length
 from history import HistoryManager
 from raw_client import RawLLMClient
-from terminal import ESC, RawMode, add_history, read_key_nonblocking, setup_readline_history
+from terminal import ESC, RawMode, read_key_nonblocking
 from utils import discover_server
 
 
@@ -50,8 +53,8 @@ def main() -> None:
     detected = detect_context_length(base_url, config.MODEL or None)
     config.set_detected_context_length(detected)
 
-    # 启用 readline 行编辑 + 历史持久化（上下键浏览历史、左右键移动、退格）
-    setup_readline_history(os.path.expanduser("~/.my_agent_history"))
+    # prompt_toolkit 提供行编辑 + bracketed paste（多行粘贴不拆行）+ 历史持久化
+    pt_history = FileHistory(os.path.expanduser("~/.my_agent_history"))
 
     thinking_enabled = False
     print("My agent CLI. Type /quit to exit. Prefix /tk to toggle thinking mode.")
@@ -60,7 +63,7 @@ def main() -> None:
 
     while True:
         try:
-            user_input = input("User> ").strip()
+            user_input = pt_prompt("User> ", history=pt_history, multiline=False).strip()
         except (EOFError, KeyboardInterrupt):
             print("\nBye.")
             break
@@ -68,11 +71,9 @@ def main() -> None:
         if not user_input:
             continue
 
-        # 记录到 readline 历史（上下键可回溯）
-        add_history(user_input)
-
+        # 命令仅在单行输入时识别，避免多行粘贴（含 / 开头的内容）被误判为命令
         # /tk prefix: toggle thinking mode, then use rest as message
-        if user_input.startswith("/tk"):
+        if user_input.startswith("/tk") and "\n" not in user_input:
             thinking_enabled = not thinking_enabled
             rest = user_input[3:].strip()
             tag = "ON" if thinking_enabled else "OFF"
@@ -80,7 +81,7 @@ def main() -> None:
             if not rest:
                 continue
             user_input = rest
-        elif user_input.startswith("/"):
+        elif user_input.startswith("/") and "\n" not in user_input:
             if not handle_command(user_input, history, client):
                 break
             continue
