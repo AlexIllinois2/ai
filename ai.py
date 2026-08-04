@@ -4,13 +4,13 @@
 
 import os
 
-from . import config
-from .compressor import compress_history, should_compress
-from .detector import detect_context_length
-from .history import HistoryManager
-from .raw_client import RawLLMClient
-from .terminal import ESC, RawMode, add_history, read_key_nonblocking, setup_readline_history
-from .utils import discover_server
+import config
+from compressor import compress_history, should_compress
+from detector import detect_context_length
+from history import HistoryManager
+from raw_client import RawLLMClient
+from terminal import ESC, RawMode, add_history, read_key_nonblocking, setup_readline_history
+from utils import discover_server
 
 
 def handle_command(cmd: str, history: HistoryManager, client: RawLLMClient) -> bool:

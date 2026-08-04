@@ -1,6 +1,6 @@
-from . import config
-from .history import HistoryManager, _num_tokens_from_messages
-from .raw_client import RawLLMClient
+import config
+from history import HistoryManager, _num_tokens_from_messages
+from raw_client import RawLLMClient
 
 _SUMMARY_INSTRUCTION = (
     "你是对话摘要助手。将以下早期对话压缩为极简摘要。\n"

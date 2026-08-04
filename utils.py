@@ -1,6 +1,6 @@
 import requests
 
-from . import config
+import config
 
 
 def check_server_health(url: str | None = None) -> bool:

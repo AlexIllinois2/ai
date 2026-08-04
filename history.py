@@ -1,6 +1,6 @@
 import tiktoken
 
-from . import config
+import config
 
 _ENC = tiktoken.get_encoding("cl100k_base")
 
