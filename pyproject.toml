@@ -1,0 +1,12 @@
+[project]
+name = "ai"
+version = "0.1.0"
+description = "A minimal LLM agent with auto-compressing context"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.32.0", "tiktoken>=0.7.0"]
+
+[project.scripts]
+ai = "ai.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ai*"]
