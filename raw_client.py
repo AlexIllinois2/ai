@@ -41,15 +41,24 @@ class RawLLMClient:
         chunks = list(self.chat_stream(messages, **kwargs))
         return "".join(c for t, c in chunks if t == "content")
 
-    def chat_stream(self, messages: list[dict], **kwargs):
+    def chat_stream(self, messages: list[dict], tools: list | None = None, **kwargs):
         """Streaming generator: yields (type, text) tuples.
-        type is 'reasoning' for thinking process, 'content' for final answer."""
+
+        type is one of:
+          - 'reasoning' — thinking process text
+          - 'content'   — final answer text
+          - 'tool_calls' — finish_reason=tool_calls, text is list of tool call dicts
+          - 'progress'  — non-standard server progress/metadata (dict or str)
+          - 'error'     — error message
+        """
         payload = {
             "model": config.MODEL or "",
             "messages": messages,
             "stream": True,
             **kwargs,
         }
+        if tools:
+            payload["tools"] = tools
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}",
@@ -62,6 +71,9 @@ class RawLLMClient:
             )
             response.raise_for_status()
 
+            # Accumulate tool_calls across streaming chunks (keyed by index)
+            tool_calls_acc: dict[int, dict] = {}
+
             for line in response.iter_lines():
                 if not line:
                     continue
@@ -73,16 +85,55 @@ class RawLLMClient:
                     break
                 try:
                     data = json.loads(data_str)
-                    if "choices" in data and len(data["choices"]) > 0:
-                        delta = data["choices"][0].get("delta", {})
-                        reasoning = delta.get("reasoning_content")
-                        content = delta.get("content")
-                        if reasoning:
-                            yield ("reasoning", reasoning)
-                        if content:
-                            yield ("content", content)
                 except json.JSONDecodeError:
                     continue
+
+                # Progress / timing info (may coexist with choices)
+                if "timings" in data or "prompt_progress" in data:
+                    yield ("progress", data)
+
+                # Non-standard metadata (no "choices" key)
+                if "choices" not in data:
+                    continue
+
+                if len(data["choices"]) > 0:
+                    delta = data["choices"][0].get("delta", {})
+                    finish_reason = data["choices"][0].get("finish_reason")
+
+                    # Tool calls — accumulate by index across chunks
+                    if "tool_calls" in delta:
+                        for tc_delta in delta["tool_calls"]:
+                            idx = tc_delta["index"]
+                            if idx not in tool_calls_acc:
+                                tool_calls_acc[idx] = {
+                                    "id": "",
+                                    "type": "function",
+                                    "function": {"name": "", "arguments": ""},
+                                }
+                            acc = tool_calls_acc[idx]
+                            if "id" in tc_delta:
+                                acc["id"] = tc_delta["id"]
+                            if "type" in tc_delta:
+                                acc["type"] = tc_delta["type"]
+                            if "function" in tc_delta:
+                                fn = tc_delta["function"]
+                                if "name" in fn:
+                                    acc["function"]["name"] += fn["name"]
+                                if "arguments" in fn:
+                                    acc["function"]["arguments"] += fn["arguments"]
+
+                    # Reasoning and content (mutually exclusive with tool_calls)
+                    reasoning = delta.get("reasoning_content")
+                    content = delta.get("content")
+                    if reasoning:
+                        yield ("reasoning", reasoning)
+                    if content:
+                        yield ("content", content)
+
+                    # Finish reason
+                    if finish_reason == "tool_calls":
+                        yield ("tool_calls", list(tool_calls_acc.values()))
+                        return
         except requests.exceptions.RequestException as e:
             yield ("error", f"[ERROR: {e}]")
         finally:

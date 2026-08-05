@@ -26,6 +26,18 @@ class HistoryManager:
     def add_assistant(self, text: str) -> None:
         self.messages.append({"role": "assistant", "content": text})
 
+    def add_tool_call(self, tool_call_msg: dict) -> None:
+        """Add an assistant message that contains tool_calls."""
+        self.messages.append(tool_call_msg)
+
+    def add_tool_result(self, tool_call_id: str, content: str) -> None:
+        """Add a tool result message linked to a tool_call_id."""
+        self.messages.append({
+            "role": "tool",
+            "tool_call_id": tool_call_id,
+            "content": content,
+        })
+
     def get_messages(self) -> list[dict]:
         return self.messages
 
